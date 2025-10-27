@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dr. Atlas Practice Qs</title>
+    <!-- Import a simple font to improve readability -->
+    <link rel="preconnect" href="https://fonts.gstatic.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      body {
+        font-family: 'Inter', sans-serif;
+        margin: 0;
+        background-color: #f9fafb;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <!-- Google Identity Services script.  This will load the token client API used to
+         request access tokens for Drive. -->
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <!-- Google API client library.  This lets us call the Drive API once
+         authorized. -->
+    <script src="https://apis.google.com/js/api.js" async defer></script>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
