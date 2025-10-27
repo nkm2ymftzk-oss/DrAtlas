@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import confetti from 'canvas-confetti';
 
-// Environment variables provided by Vite during build.
+// Environment variables provided by Vite
 const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
 const FOLDER_ID = import.meta.env.VITE_DRIVE_FOLDER_ID || '';
 
@@ -17,7 +17,7 @@ export default function App() {
   const [error, setError] = useState('');
   const [tokenClient, setTokenClient] = useState(null);
 
-  // Initialize Google OAuth2 token client
+  // Initialize Google OAuth2 client
   useEffect(() => {
     if (!CLIENT_ID) return;
     if (window.google && !tokenClient) {
@@ -39,11 +39,9 @@ export default function App() {
     }
   }, [tokenClient, CLIENT_ID]);
 
-  // Load Drive files when token or folder changes
+  // Load Drive files
   useEffect(() => {
-    if (!gToken) return;
-    if (!FOLDER_ID) return;
-
+    if (!gToken || !FOLDER_ID) return;
     window.gapi.load('client', async () => {
       try {
         await window.gapi.client.init({
@@ -59,8 +57,7 @@ export default function App() {
   }, [gToken, FOLDER_ID]);
 
   const requestAccessToken = () => {
-    if (!tokenClient) return;
-    tokenClient.requestAccessToken({ prompt: '' });
+    if (tokenClient) tokenClient.requestAccessToken({ prompt: '' });
   };
 
   const signOut = () => {
@@ -74,21 +71,17 @@ export default function App() {
     setAnswers({});
   };
 
-  // Load files from Google Drive folder
   const loadFilesFromFolder = async () => {
     if (!FOLDER_ID) return;
     setLoadingFiles(true);
     setError('');
-    console.log('📂 Loading files from Drive folder:', FOLDER_ID);
     try {
       const response = await window.gapi.client.drive.files.list({
         q: `'${FOLDER_ID}' in parents and mimeType='application/json'`,
         fields: 'files(id, name)',
         pageSize: 100,
       });
-      console.log('📄 Drive API response:', response);
       const fetchedFiles = response.result.files || [];
-      console.log('✅ Files fetched:', fetchedFiles);
       setFiles(fetchedFiles);
 
       if (selectedFileId && fetchedFiles.some((f) => f.id === selectedFileId)) {
@@ -102,17 +95,14 @@ export default function App() {
       }
     } catch (err) {
       console.error('❌ Drive list error:', err);
-      if (err.status === 401 || err.status === 403) {
-        requestAccessToken();
-      } else {
-        setError('Failed to list files: ' + (err.message || JSON.stringify(err)));
-      }
+      if (err.status === 401 || err.status === 403) requestAccessToken();
+      else setError('Failed to list files: ' + (err.message || JSON.stringify(err)));
     } finally {
       setLoadingFiles(false);
     }
   };
 
-  // ✅ Fixed loadQuiz using fetch instead of gapi
+  // ✅ UNIVERSAL LOADQUIZ FUNCTION
   const loadQuiz = async (fileId) => {
     if (!fileId) return;
     setLoadingQuiz(true);
@@ -127,38 +117,55 @@ export default function App() {
         }
       );
 
-      if (!res.ok) {
-        throw new Error(`Drive fetch failed: ${res.status} ${res.statusText}`);
-      }
+      if (!res.ok) throw new Error(`Drive fetch failed: ${res.status} ${res.statusText}`);
 
       const data = await res.json();
       console.log('✅ File data:', data);
 
-      let items;
-      if (Array.isArray(data)) items = data;
-      else if (Array.isArray(data.items)) items = data.items;
-      else if (Array.isArray(data.questions)) items = data.questions;
-      else items = [];
+      // ---- UNIVERSAL NORMALIZATION ----
+      let items = [];
 
-      const normalized = items.map((q) => {
-        const opts = q.options || {};
-        if (Array.isArray(opts)) {
-          const obj = {};
-          opts.forEach((opt, i) => {
-            const key = String.fromCharCode(65 + i);
-            obj[key] = opt;
+      if (Array.isArray(data)) items = data;
+      else if (Array.isArray(data.questions)) items = data.questions;
+      else if (Array.isArray(data.items)) items = data.items;
+      else if (Array.isArray(data.data)) items = data.data;
+      else if (typeof data === 'object') items = Object.values(data);
+      else throw new Error('Unrecognized quiz format');
+
+      const normalized = items.map((q, i) => {
+        const stem =
+          q.stem || q.question || q.qtext || q.prompt || `Question ${i + 1}`;
+        const optionsRaw =
+          q.options || q.choices || q.answers || q.answerOptions || [];
+        const answer =
+          q.answer || q.correct || q.correctAnswer || q.key || 'A';
+        const rationales = q.rationales || q.explanations || {};
+
+        // Normalize options to {A: '...', B: '...'}
+        let options = {};
+        if (Array.isArray(optionsRaw)) {
+          optionsRaw.forEach((opt, j) => {
+            const key = String.fromCharCode(65 + j);
+            options[key] = opt;
           });
-          q.options = obj;
+        } else if (typeof optionsRaw === 'object') {
+          options = optionsRaw;
         }
-        if (Array.isArray(q.rationales)) {
-          const ratObj = {};
-          Object.keys(q.options).forEach((key, i) => {
-            ratObj[key] = q.rationales[i] || '';
+
+        // Normalize rationales
+        let ratObj = {};
+        if (Array.isArray(rationales)) {
+          Object.keys(options).forEach((key, idx) => {
+            ratObj[key] = rationales[idx] || '';
           });
-          q.rationales = ratObj;
+        } else if (typeof rationales === 'object') {
+          ratObj = rationales;
         }
-        return q;
+
+        return { stem, options, answer, rationales: ratObj };
       });
+
+      console.log('✅ Normalized quiz:', normalized.slice(0, 3));
 
       setQuestions(normalized);
       setSelectedFileId(fileId);
@@ -181,10 +188,12 @@ export default function App() {
     if (!questions.length) return;
     const q = questions[currentIndex];
     if (answers[currentIndex]) return;
+
     const correctKey = q.answer;
     const newAnswers = { ...answers };
     newAnswers[currentIndex] = { selected: optionKey, correct: correctKey };
     setAnswers(newAnswers);
+
     if (optionKey === correctKey) {
       confetti({ particleCount: 80, spread: 70, origin: { y: 0.3 } });
     }
