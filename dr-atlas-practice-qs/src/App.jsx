@@ -74,7 +74,7 @@ export default function App() {
     setAnswers({});
   };
 
-  // 🔧 FIXED: Properly formatted Drive query + console debug
+  // Load files from Google Drive folder
   const loadFilesFromFolder = async () => {
     if (!FOLDER_ID) return;
     setLoadingFiles(true);
@@ -112,22 +112,28 @@ export default function App() {
     }
   };
 
+  // ✅ Fixed loadQuiz using fetch instead of gapi
   const loadQuiz = async (fileId) => {
     if (!fileId) return;
     setLoadingQuiz(true);
     setError('');
+
     try {
-      const res = await window.gapi.client.drive.files.get({
-        fileId,
-        alt: 'media',
-      });
-      console.log('📘 Loaded quiz file:', fileId);
-      let data;
-      try {
-        data = JSON.parse(res.body);
-      } catch {
-        data = res.result;
+      console.log('📘 Loading quiz file via fetch:', fileId);
+      const res = await fetch(
+        `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`,
+        {
+          headers: { Authorization: `Bearer ${gToken}` },
+        }
+      );
+
+      if (!res.ok) {
+        throw new Error(`Drive fetch failed: ${res.status} ${res.statusText}`);
       }
+
+      const data = await res.json();
+      console.log('✅ File data:', data);
+
       let items;
       if (Array.isArray(data)) items = data;
       else if (Array.isArray(data.items)) items = data.items;
@@ -153,6 +159,7 @@ export default function App() {
         }
         return q;
       });
+
       setQuestions(normalized);
       setSelectedFileId(fileId);
       localStorage.setItem('dratlas.selectedFileId', fileId);
@@ -160,7 +167,7 @@ export default function App() {
       setAnswers({});
     } catch (err) {
       console.error('❌ Load quiz error:', err);
-      if (err.status === 401 || err.status === 403) {
+      if (String(err).includes('401') || String(err).includes('403')) {
         requestAccessToken();
       } else {
         setError('Failed to load quiz: ' + err.message);
@@ -189,13 +196,15 @@ export default function App() {
 
   const totalQuestions = questions.length;
   const correctCount = Object.values(answers).filter(
-    (ans) => ans.selected === ans.correct,
+    (ans) => ans.selected === ans.correct
   ).length;
   const accuracy = totalQuestions ? (correctCount / totalQuestions) * 100 : 0;
   let progressColor = '#ef4444';
   if (accuracy >= 80) progressColor = '#10b981';
   else if (accuracy >= 70) progressColor = '#f59e0b';
-  const progressPercent = totalQuestions ? ((currentIndex + 1) / totalQuestions) * 100 : 0;
+  const progressPercent = totalQuestions
+    ? ((currentIndex + 1) / totalQuestions) * 100
+    : 0;
 
   const renderOptions = (q, index) => {
     const opts = q.options || {};
@@ -212,7 +221,9 @@ export default function App() {
       }
       return (
         <div key={key} className={optionClass} onClick={() => handleOptionClick(key)}>
-          <div><strong>{key}.</strong> {text}</div>
+          <div>
+            <strong>{key}.</strong> {text}
+          </div>
           {mark && <div className="mark">{mark}</div>}
           {answers[index] && (
             <div className="rationale">
